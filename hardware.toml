@@ -1,0 +1,32 @@
+# What this PC is called on the pages. The disk, its partitions and the Wi-Fi
+# adapter are found automatically; names and sensor ids are typed in here.
+
+[cpu]
+name = "AMD Ryzen 5 5600"
+detail = "6 cores, 12 threads"
+threads = 12
+
+[memory]
+name = "Kingston DDR4-3200"
+detail = "2 × 8 GB"
+
+[disk]
+name = "ADATA LEGEND 710"
+detail = "NVMe SSD"
+temperature = "lmsensors/nvme-pci-0100/temp1"
+
+[wifi]
+name = "Realtek RTL8822BU"
+detail = "Wi-Fi 5, USB"
+
+[gpu]
+name = "AMD Radeon RX 5500"
+detail = "8 GB GDDR6"
+id = "gpu0"
+power = "power1"       # "power" always reads 0 W on this card
+hotspot = "temp2"      # "temp3" (memory temperature) always reads 0
+
+[board]
+vrm_temperature = "lmsensors/it8689-isa-0a40/temp5"
+cpu_fan = "lmsensors/it8689-isa-0a40/fan1"
+case_fans = "lmsensors/it8689-isa-0a40/fan2"

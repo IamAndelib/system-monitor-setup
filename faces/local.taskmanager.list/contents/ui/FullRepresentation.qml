@@ -5,6 +5,7 @@
  */
 
 import QtQuick
+import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 
 import org.kde.kirigami as Kirigami
@@ -33,31 +34,51 @@ Faces.SensorFace {
                 visible: root.controller.showTitle && text.length > 0
             }
 
-            Item { Layout.fillHeight: true }
+            // Scrolls when the window is too small for every line
+            Flickable {
+                id: view
 
-            Repeater {
-                model: root.controller.highPrioritySensorIds
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                interactive: contentHeight > height
+                contentHeight: Math.max(height, lines.implicitHeight)
+                QQC2.ScrollBar.vertical: QQC2.ScrollBar { id: bar }
 
-                ChartsControls.LegendDelegate {
-                    id: line
+                ColumnLayout {
+                    id: lines
 
-                    required property string modelData
+                    width: view.width - (view.interactive ? bar.width : 0)
+                    height: view.contentHeight
+                    spacing: Kirigami.Units.smallSpacing
 
-                    Layout.fillWidth: true
+                    Item { Layout.fillHeight: true }
 
-                    name: root.controller.sensorLabels[modelData] || sensor.name
-                    value: sensor.formattedValue
-                    color: root.colorSource.map[modelData] ?? Kirigami.Theme.disabledTextColor
+                    Repeater {
+                        model: root.controller.highPrioritySensorIds
 
-                    Sensors.Sensor {
-                        id: sensor
-                        sensorId: line.modelData
-                        updateRateLimit: root.controller.updateRateLimit
+                        ChartsControls.LegendDelegate {
+                            id: line
+
+                            required property string modelData
+
+                            Layout.fillWidth: true
+
+                            name: root.controller.sensorLabels[modelData] || sensor.name
+                            value: sensor.formattedValue
+                            color: root.colorSource.map[modelData] ?? Kirigami.Theme.disabledTextColor
+
+                            Sensors.Sensor {
+                                id: sensor
+                                sensorId: line.modelData
+                                updateRateLimit: root.controller.updateRateLimit
+                            }
+                        }
                     }
+
+                    Item { Layout.fillHeight: true }
                 }
             }
-
-            Item { Layout.fillHeight: true }
         }
     }
 }

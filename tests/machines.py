@@ -18,6 +18,7 @@ import build_face  # noqa: E402
 import hardware  # noqa: E402
 
 GB = 1024 ** 3
+WATT_HOUR = 800   # KSysGuard::UnitWattHour
 PERCENT, HERTZ, WATT, VOLT, CELSIUS, RPM = "cpu/all/usage", "cpu/cpu0/frequency", "gpu/gpu0/power1", "gpu/gpu0/in0", "cpu/all/averageTemperature", "lmsensors/it8689-isa-0a40/fan1"
 
 
@@ -32,7 +33,7 @@ REAL = real_info()
 
 class PC:
     def __init__(self, host, threads, speed, memory, disks, temperatures=True, fans=False, busy=0.3):
-        self.host, self.sensors, self.nets, self.disks, self.names = host, {}, [], disks, {}
+        self.host, self.sensors, self.nets, self.disks, self.names, self.batteries = host, {}, [], disks, {}, {}
         add = self.add
         for s, v in {"name": "Fedora Linux", "version": "45 (KDE Plasma)", "prettyName": "Fedora Linux 45", "uptime": "uptime"}.items():
             add(f"os/system/{s}", v)
@@ -105,9 +106,14 @@ class PC:
             self.add(f"network/{interface}/{s}", v, f"network/{sample}/{s}")
         return self
 
-    def battery(self):
-        for s, v, like in (("chargePercentage", [71, 78, True], PERCENT), ("chargeRate", [-19, -9, True], WATT), ("health", 94, PERCENT)):
+    def battery(self, name, new, health):
+        full = new * health / 100
+        for s, v, like in (("chargePercentage", 74, PERCENT), ("chargeRate", [-19, -9, True], WATT), ("health", health, PERCENT),
+                           ("charge", full * 0.74, WATT), ("capacity", full, WATT), ("design", new, WATT)):
             self.add(f"power/BAT0/{s}", v, like)
+            if like == WATT and s != "chargeRate":
+                self.sensors[f"power/BAT0/{s}"]["info"][4] = WATT_HOUR
+        self.batteries["BAT0"], self.names["BAT0"] = "power/BAT0", name
         return self
 
 
@@ -116,10 +122,10 @@ def fixed(name, detail):
 
 
 MACHINES = {
-    "laptop": (PC("laptop", 22, 4800, 32, {"nvme0n1": ("Samsung PM9B1", 954, 0.41, 9e7)}).gpu(0, "Intel Arc Graphics", 0, 0, full=False).net("wlp1s0", "wifi", "Intel Wi-Fi 7 BE200", 6e7).battery(),
+    "laptop": (PC("laptop", 22, 4800, 32, {"nvme0n1": ("Samsung PM9B1", 954, 0.41, 9e7)}).gpu(0, "Intel Arc Graphics", 0, 0, full=False).net("wlp1s0", "wifi", "Intel Wi-Fi 7 BE200", 6e7).battery("LGC L22M4PC1", 75, 94),
                {"cpu": fixed("Intel Core Ultra 7 155H", "16 cores, 22 threads")}),
     "gaming-laptop": (PC("gaming-laptop", 20, 5000, 16, {"nvme0n1": ("WD Black SN770", 954, 0.72, 2e8)}).gpu(0, "Iris Xe Graphics", 0, 0, full=False).gpu(1, "GeForce RTX 4060 Mobile", 8, 115)
-                      .net("wlp2s0", "wifi", "Intel Wi-Fi 6 AX211", 6e7).net("enp3s0", "ethernet", "Realtek RTL8111", 9e7).battery(),
+                      .net("wlp2s0", "wifi", "Intel Wi-Fi 6 AX211", 6e7).net("enp3s0", "ethernet", "Realtek RTL8111", 9e7).battery("ASUS C41N2202", 90, 88),
                       {"cpu": fixed("Intel Core i7-13700H", "14 cores, 20 threads")}),
     "workstation": (PC("workstation", 32, 5700, 64, {"nvme0n1": ("Samsung 990 PRO", 1863, 0.38, 4e8), "nvme1n1": ("Crucial T500", 1863, 0.81, 2e8), "sda": ("Seagate IronWolf", 7452, 0.55, 1.2e8)}, fans=True)
                     .gpu(0, "Radeon RX 7900 XTX", 24, 355).net("enp5s0", "ethernet", "Intel I226-V", 5e8), {"cpu": fixed("AMD Ryzen 9 9950X", "16 cores, 32 threads")}),
@@ -134,6 +140,7 @@ def make(out, pc, names, stock=None):
     hardware.FOLDER = out / "hardware"
     hardware.sensors, hardware.networks, hardware.adapter_name = lambda: found, lambda _: pc.nets, lambda i: pc.names[i]
     hardware.storage, hardware.other_disks = lambda: (first, "part0", ""), lambda *_: {d: pc.disks[d][0] for d in others}
+    hardware.batteries, hardware.battery_name = lambda _: pc.batteries, lambda b: fixed(pc.names[b], "Li-ion")
     socket.gethostname = lambda: pc.host
     real_detect = hardware.detect
 

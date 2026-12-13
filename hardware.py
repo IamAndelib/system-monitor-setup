@@ -68,8 +68,20 @@ def gpus(found):
     return sorted(ids, key=lambda g: -sum(s.startswith(f"gpu/{g}/") for s in found))
 
 
-def batteries(found):
-    return sorted(s.rsplit("/", 1)[0] for s in found if re.fullmatch(r"power/.+/chargePercentage", s))
+def batteries(found, supplies=Path("/sys/class/power_supply")):
+    """{name: sensor group} of the batteries that run this PC, without those of mice, headsets and the like."""
+    ids = sorted(s.split("/")[1] for s in found if re.fullmatch(r"power/[^/]+/chargePercentage", s))
+    own = [b for b in (sorted(supplies.iterdir()) if supplies.exists() else []) if read(b / "type") == "Battery" and read(b / "scope").lower() != "device"]
+    # KDE names them by serial number, or battery_BAT0 without one
+    match = {b.name: next((i for i in ids if i.strip() in (read(b / "serial_number") or None, f"battery_{b.name}")), None) for b in own}
+    if not any(match.values()) and len(ids) == len(own):
+        match = dict(zip(match, ids))
+    return {name: f"power/{i}" for name, i in match.items() if i}
+
+
+def battery_name(name, supplies=Path("/sys/class/power_supply")):
+    known = lambda file: "" if (text := read(supplies / name / file)).lower() in ("unknown", "0") else text
+    return {"name": " ".join(filter(None, (known("manufacturer"), known("model_name")))) or "Battery", "detail": known("technology")}
 
 
 def detect(found, disk):
@@ -91,6 +103,8 @@ def detect(found, disk):
     }
     for interface, kind in networks(found):
         hw.setdefault(kind, {"name": adapter_name(interface), "detail": "Wi-Fi" if kind == "wifi" else "Ethernet"})
+    for battery in batteries(found):
+        hw[battery] = battery_name(battery)
     for gpu in gpus(found):
         has = lambda sensor: sensor if f"gpu/{gpu}/{sensor}" in found else ""
         hw[gpu] = {"name": found.get(f"gpu/{gpu}", "").split("[")[-1].rstrip("]").split(" / ")[0] or "Graphics", "detail": "",

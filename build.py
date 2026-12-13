@@ -141,10 +141,13 @@ def build(out, keep=None):
     for interface, kind in adapters[:1]:
         net = f"network/{interface}/"
         cards.append(p.graph(network_titles[kind], {net + "downloadBits": "Receive", net + "uploadBits": "Send"}, [BROWN, SAND], {net + "signal": "Signal"}))
-    for battery in batteries[:1]:
-        cards.append(p.graph("Battery", {battery + "/chargePercentage": "Charge"}, [TEAL], {battery + "/chargeRate": "Power", battery + "/health": "Health"}, **PERCENT))
+    for battery in list(batteries.values())[:1]:
+        cards.append(p.graph("Battery", {battery + "/chargePercentage": "Charge"}, [TEAL], {battery + "/charge": "Energy left", battery + "/chargeRate": "Power"}, **PERCENT))
     pc = {"os/system/name": "System", "os/system/version": "Version", "os/kernel/version": "Kernel", "os/plasma/plasmaVersion": "Plasma",
           "os/plasma/kfVersion": "Frameworks", "os/plasma/qtVersion": "Qt", "os/plasma/windowsystem": "Session", "os/system/uptime": "Up time"}
+    for name, battery in batteries.items():
+        label = "Battery" if len(batteries) == 1 else name
+        pc |= {battery + "/capacity": f"{label} capacity", battery + "/health": f"{label} health"}
     cards.append(p.face("local.taskmanager.list", high=pc, labels=pc, colors={k: GREY for k in pc}, title=socket.gethostname().split(".")[0]))
     cards = [c for c in cards if c]
     half = (len(cards) + 1) // 2
@@ -243,7 +246,19 @@ def build(out, keep=None):
         p.row(p.face("applicationstable", sortedColumns=",".join(cols), columnDisplay=display(cols), columnWidths="0.6,0.195,0.195", sortColumn="netInbound", sortDirection=1, showDetails="false", showToolBar="false"), margins=False)
         p.write(pages / f"tm-6-{kind}-{interface}.page")
 
-    parts = [f"{len(threads)} CPU threads", f"disk {', '.join([disk, *others])}", *map(gpu_title, gpus), *(f"{network_titles[k]} {i}" for i, k in adapters), *(["battery"] if batteries else [])]
+    # Batteries, usually one
+    p = Page("Battery", "battery-full-symbolic")
+    for name, battery in batteries.items():
+        b = battery + "/"
+        charge, rate = b + "chargePercentage", b + "chargeRate"
+        p.row(p.graph("Charge" if len(batteries) == 1 else f"{name} charge", {charge: ""}, [TEAL], legend=False, **PERCENT),
+              p.info({charge: "Charge", b + "charge": "Energy left", rate: "Power"},
+                     {b + "capacity": "Full charge holds", b + "design": "When new", b + "health": "Health"}, {charge: TEAL, rate: AMBER}, names(name)))
+        p.row(p.graph("Power, below zero on battery" if len(batteries) == 1 else f"{name} power, below zero on battery", {rate: ""}, [AMBER], legend=False, lineChartFillOpacity=0))   # filled, more use would look like less
+    if batteries:
+        p.write(pages / "tm-7-battery.page")
+
+    parts = [f"{len(threads)} CPU threads", f"disk {', '.join([disk, *others])}", *map(gpu_title, gpus), *(f"{network_titles[k]} {i}" for i, k in adapters), *(f"battery {b}" for b in batteries)]
     print(f"Built {len(list(pages.glob('*.page')))} pages for this PC: {'; '.join(parts)}")
 
 

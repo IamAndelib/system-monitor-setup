@@ -18,6 +18,28 @@ import hardware  # noqa: E402
 REAL = {k: v for k, v in hardware.sensors().items() if not re.match(r"(gpu/gpu|cpu/cpu|network/(?!all)|power/)", k)}
 
 
+def supplies(folder, **devices):
+    """A stand-in for /sys/class/power_supply."""
+    for name, files in devices.items():
+        (folder / name).mkdir(parents=True)
+        for file, text in files.items():
+            (folder / name / file).write_text(text + "\n")
+    return folder
+
+
+def check_batteries(folder):
+    mouse = dict(type="Battery", scope="Device", model_name="Mouse")
+    sensors = lambda *ids: {f"power/{i}/chargePercentage": "x" for i in ids}
+    find = lambda name, ids, **devices: hardware.batteries(sensors(*ids), supplies(folder / name, **devices))
+    assert find("serial", ["1234", "mouse"], BAT0=dict(type="Battery", serial_number=" 1234"), AC=dict(type="Mains"), hid=mouse) == {"BAT0": "power/1234"}
+    assert find("no-serial", ["battery_BAT1"], BAT1=dict(type="Battery", serial_number="")) == {"BAT1": "power/battery_BAT1"}
+    assert find("two", ["22", "11"], BAT0=dict(type="Battery", serial_number="11"), BAT1=dict(type="Battery", serial_number="22")) == {"BAT0": "power/11", "BAT1": "power/22"}
+    assert find("odd-serial", ["?7"], BAT0=dict(type="Battery", serial_number="é7")) == {"BAT0": "power/?7"}
+    assert find("desktop", ["mouse"], hid=mouse) == {}
+    assert hardware.battery_name("BAT0", folder / "two") == {"name": "Battery", "detail": ""}
+    print("ok: batteries of mice and headsets left out\n")
+
+
 def pc(threads=8, gpus=(), nets=(), battery=False, hwmon=True, disks=()):
     found = {k: v for k, v in REAL.items() if hwmon or not k.startswith("lmsensors/")}
     found |= {f"cpu/cpu{n}/{s}": "x" for n in range(threads) for s in ("usage", "frequency")}
@@ -26,16 +48,17 @@ def pc(threads=8, gpus=(), nets=(), battery=False, hwmon=True, disks=()):
     for name, kind in nets:
         found |= {f"network/{name}/{s}": "x" for s in ("download", "downloadBits", "uploadBits", "network", "ipv4address", *(["signal"] if kind == "wifi" else []))}
     if battery:
-        found |= {f"power/battery_BAT0/{s}": "x" for s in ("chargePercentage", "chargeRate", "health")}
+        found |= {f"power/battery_BAT0/{s}": "x" for s in ("chargePercentage", "chargeRate", "charge", "capacity", "design", "health")}
+        found |= {"power/mouse_dev_1/chargePercentage": "x"}
     found |= {f"disk/{d}/{s}": "x" for d in disks for s in ("read", "write")}
     return found, list(nets), {d: f"Disk {d}" for d in disks}
 
 
 FULL = "usedVram totalVram usedPercent temperature coreFrequency memoryFrequency power fan1 temp2".split()
 CASES = {  # name: (PC, number of pages, cards in the Overview rows)
-    "laptop": (pc(16, [["usedVram", "coreFrequency"]], [("wlan0", "wifi")], True, False), 6, [4, 3]),
+    "laptop": (pc(16, [["usedVram", "coreFrequency"]], [("wlan0", "wifi")], True, False), 7, [4, 3]),
     "desktop on cable": (pc(32, [FULL], [("eth0", "ethernet")], disks=["sdx", "sdy"]), 7, [3, 3]),
-    "two GPUs, two adapters": (pc(20, [["usedVram"], FULL], [("wlan0", "wifi"), ("eth0", "ethernet")], True), 8, [4, 4]),
+    "two GPUs, two adapters": (pc(20, [["usedVram"], FULL], [("wlan0", "wifi"), ("eth0", "ethernet")], True), 9, [4, 4]),
     "virtual machine": (pc(2, hwmon=False), 4, [2, 2]),
 }
 
@@ -64,6 +87,10 @@ def check(name, case, out, pages, cards):
 
 if __name__ == "__main__":
     base = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(tempfile.mkdtemp())
+    check_batteries(base / "supplies")
+    real = hardware.batteries
+    hardware.batteries = lambda found: real(found, laptop)
+    laptop = supplies(base / "laptop-supplies", BAT0=dict(type="Battery"), hid=dict(type="Battery", scope="Device"))
     for name, (case, pages, cards) in CASES.items():
         check(name, case, base / name.replace(" ", "-").replace(",", ""), pages, cards)
     # A Plasma version whose tables cannot be patched: two pages, with the user's settings kept in both directions

@@ -25,12 +25,19 @@ Nothing is installed system-wide, and your current setup is backed up to `~/Docu
 
 | Page | What it adapts to |
 |---|---|
-| **Overview**, opens first | A card for each part you have: CPU, memory, up to two GPUs, disk, network and battery, plus system information under your PC's name |
+| **Overview**, opens first | A card for each part you have: CPU, memory, up to two GPUs, disk, network and battery, plus system information under your PC's name, with battery capacity and health on laptops |
 | **Processes** | Two tabs: Processes lists apps, Details lists every process |
 | **CPU** | One graph per thread, arranged by how many there are |
 | **Memory and Disk** | The disk your home folder is on and all partitions. With more than one disk, a separate Disks page has a graph for each |
 | **GPU** | One page per GPU, none if there isn't one |
 | **Wi-Fi** or **Ethernet** | One page per connected adapter |
+| **Battery** | Charge, power and health, only on laptops. Batteries of mice and headsets are ignored |
+
+The same Overview on three other PCs. The hardware and readings are made up, from `tests/machines.py`.
+
+| Laptop | Gaming laptop, two GPUs | Workstation on cable |
+|---|---|---|
+| ![Overview on a laptop, with a battery card](screenshots/overview-laptop.png) | ![Overview on a gaming laptop, with two GPU cards and a battery card](screenshots/overview-gaming-laptop.png) | ![Overview on a workstation, with an Ethernet card](screenshots/overview-workstation.png) |
 
 Readings your PC doesn't have, such as fan speeds on many laptops, are left out.
 

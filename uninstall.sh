@@ -3,7 +3,7 @@
 set -eu
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 if pgrep -u "$UID" -x plasma-systemmo >/dev/null; then echo "Close System Monitor first."; exit 1; fi
-rm -rf "$data"/plasma-systemmonitor/tm-*.page "$data/ksysguard/sensorfaces/local.taskmanager.processes"
+rm -rf "$data"/plasma-systemmonitor/tm-*.page "$data"/ksysguard/sensorfaces/local.taskmanager.*
 rc() { "k${1}config6" --file systemmonitorrc --group General --key "${@:2}"; }
 without() { rc read "$1" | tr , '\n' | grep -vE "$2" | paste -sd, || true; }
 rc write pageOrder "$(without pageOrder '^tm-')"

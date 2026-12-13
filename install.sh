@@ -27,7 +27,7 @@ mkdir -p "$backup" "$pages" "$faces"
 cp -r "$pages" "$faces" "$backup/"
 if [ -f "$config/systemmonitorrc" ]; then cp "$config/systemmonitorrc" "$backup/"; fi
 
-rm -rf "$pages"/tm-*.page "$faces/local.taskmanager.processes" "$faces/local.applicationstable.bottomdetails"
+rm -rf "$pages"/tm-*.page "$faces"/local.taskmanager.* "$faces/local.applicationstable.bottomdetails"
 cp "$new"/plasma-systemmonitor/tm-*.page "$pages/"
 cp -r "$new"/ksysguard/sensorfaces/. "$faces/"
 "$here/settings.sh" "$pages"

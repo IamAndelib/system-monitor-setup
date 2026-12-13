@@ -119,7 +119,7 @@ def build(out, keep=None):
     adapters, gpus, batteries = hardware.networks(found), [g for g in hardware.gpus(found) if g in hw], hardware.batteries(found)
     pages, faces = out / "plasma-systemmonitor", out / "ksysguard/sensorfaces"
     pages.mkdir(parents=True, exist_ok=True)
-    faces.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(Path(__file__).parent / "faces", faces, dirs_exist_ok=True)
 
     cpu, load, speed = "cpu/all/", "cpu/all/usage", "cpu/all/averageFrequency"
     mem, swap = "memory/physical/", "memory/swap/"
@@ -133,7 +133,7 @@ def build(out, keep=None):
     p = Page("Overview", "dashboard-show")
     cards = [p.graph("CPU", {load: "Utilization"}, [BLUE], {speed: "Speed", cpu + "averageTemperature": "Temperature", fan: "Fan"}, **PERCENT),
              p.graph("Memory", {mem + "usedPercent": "In use"}, [PURPLE], {mem + "used": "Used", mem + "free": "Available"}, **PERCENT)]
-    for gpu in gpus[:2]:
+    for gpu in sorted(gpus[:2]):
         g = f"gpu/{gpu}/"
         cards.append(p.graph(gpu_title(gpu) if len(gpus) > 1 else "GPU", {g + "usage": "Utilization"}, [BLUE],
                              {g + "usedVram": "Memory", g + "temperature": "Temperature", g + "fan1": "Fan"}, **PERCENT))
@@ -145,7 +145,7 @@ def build(out, keep=None):
         cards.append(p.graph("Battery", {battery + "/chargePercentage": "Charge"}, [TEAL], {battery + "/chargeRate": "Power", battery + "/health": "Health"}, **PERCENT))
     pc = {"os/system/name": "System", "os/system/version": "Version", "os/kernel/version": "Kernel", "os/plasma/plasmaVersion": "Plasma",
           "os/plasma/kfVersion": "Frameworks", "os/plasma/qtVersion": "Qt", "os/plasma/windowsystem": "Session", "os/system/uptime": "Up time"}
-    cards.append(p.face("textonly", high=pc, labels=pc, colors={k: GREY for k in pc}, title=socket.gethostname().split(".")[0]))
+    cards.append(p.face("local.taskmanager.list", high=pc, labels=pc, colors={k: GREY for k in pc}, title=socket.gethostname().split(".")[0]))
     cards = [c for c in cards if c]
     half = (len(cards) + 1) // 2
     p.row(*cards[:half])
@@ -168,7 +168,7 @@ def build(out, keep=None):
     except (build_face.TablesDiffer, OSError) as e:
         shutil.rmtree(faces / build_face.ID, ignore_errors=True)
         print(f"NOTE: the tabbed table does not fit this version of Plasma, so Processes and Details become two pages.\n      ({e})")
-        tables = [("tm-1-processes", "Processes", "view-list-details-symbolic", "applicationstable", app_settings),
+        tables = [("tm-1-processes", "Processes", "view-list-details-symbolic", "applicationstable", {**app_settings, "showDetails": kept_apps.get("showDetails", "false")}),
                   ("tm-2-details", "Details", "view-process-system-symbolic", "processtable", proc_settings)]
     for file, title, icon, face, settings in tables:
         p = Page(title, icon, 0, "")
@@ -182,8 +182,9 @@ def build(out, keep=None):
     # Up to three rows if they fit, full rows if possible
     fits = [n for n in range(4, 9) if len(threads) <= n * 3]
     wide = next((n for n in fits if len(threads) % n == 0), fits[0] if fits else 8)
+    clocks = len(threads) <= wide * 3   # beyond three rows, leave room for the total below
     for first in range(0, len(threads), wide):
-        p.row(*(p.face("linechart", high=[f"cpu/cpu{n}/usage"], low=[f"cpu/cpu{n}/frequency"],
+        p.row(*(p.face("linechart", high=[f"cpu/cpu{n}/usage"], low=[f"cpu/cpu{n}/frequency"] if clocks else [],
                        colors={f"cpu/cpu{n}/usage": BLUE, f"cpu/cpu{n}/frequency": GREY}, labels={f"cpu/cpu{n}/usage": f"CPU {n}" if wide < 7 else str(n), f"cpu/cpu{n}/frequency": "Speed"},
                        **{**GRAPH, "showLegend": "true", "showYAxisLabels": "false"}, **PERCENT) for n in threads[first:first + wide]), height="balanced")
     p.row(p.graph("Total utilization", {load: ""}, [BLUE], legend=False, **PERCENT),
@@ -193,20 +194,23 @@ def build(out, keep=None):
     p.write(pages / "tm-3-cpu.page")
 
     # Memory and disk
-    p = Page("Memory and Disk", "media-flash-memory-stick-symbolic")
+    others = hardware.other_disks(found, disk)
+    p = Page("Memory" if others else "Memory and Disk", "media-flash-memory-stick-symbolic")
     used, swapped = mem + "usedPercent", swap + "usedPercent"
     p.row(p.graph("Memory usage", {used: "", swapped: ""}, [PURPLE, LILAC], legend=False, **PERCENT),
           p.info({used: "In use", mem + "used": "In use (size)", mem + "application": "Apps", mem + "cache": "Cached", mem + "free": "Available"},
                  {mem + "total": "Usable", swapped: "Swap in use", swap + "used": "Swap (size)", swap + "total": "Swap total", "pressure/memory/some10Sec": "Memory pressure"},
                  {used: PURPLE, swapped: LILAC}, names("memory")))
+    if others:   # too much for one page
+        p.write(pages / "tm-4-memory.page")
+        p = Page("Disks", "drive-harddisk-symbolic")
     p.row(p.graph("Disk transfer rate", {read: "", write: ""}, [GREEN, LIME], legend=False),
           p.info({read: "Read", write: "Write", "pressure/io/some10Sec": "Waiting on disk", hw["disk"]["temperature"]: "Temperature"},
                  {f"disk/{disk}/total": "Capacity", part + "used": "Used", part + "free": "Free", part + "usedPercent": "Full"}, {read: GREEN, write: LIME}, names("disk")))
-    others = hardware.other_disks(found, disk)
     p.row(*(p.graph(model, {f"disk/{d}/read": "Read", f"disk/{d}/write": "Write"}, [GREEN, LIME]) for d, model in others.items()))
     bars = {part + "used": GREEN, **({f"disk/{boot}/used": LIME} if boot else {})}
     p.row(p.face("horizontalbars", high=["disk/(?!all).*/used"], colors=bars, title="Storage"), height="minimum")
-    p.write(pages / "tm-4-memory.page")
+    p.write(pages / ("tm-4-storage.page" if others else "tm-4-memory.page"))
 
     # One page per GPU
     for gpu in gpus:
@@ -227,11 +231,14 @@ def build(out, keep=None):
         wireless, net = kind == "wifi", f"network/{interface}/"
         down, up, signal = net + "downloadBits", net + "uploadBits", net + "signal"
         p = Page(network_titles[kind], "network-wireless-symbolic" if wireless else "network-wired-symbolic")
-        p.row(p.graph("Receive", {down: "Receive"}, [BROWN], legend=False), p.graph("Send", {up: "Send"}, [SAND], legend=False))
-        p.row(p.graph("Signal strength", {signal: "Signal"}, [TEAL], legend=False, **PERCENT),
-              p.info({down: "Receive", up: "Send", net + "totalDownload": "Total received", net + "totalUpload": "Total sent", signal: "Signal strength"},
-                     {net + "network": "Network", net + "ipv4address": "IPv4 address", net + "ipv4gateway": "Gateway", net + "ipv4dns": "DNS server", net + "ipv4subnet": "Subnet mask"},
-                     {down: BROWN, up: SAND, signal: TEAL}, names(kind)))
+        info = p.info({down: "Receive", up: "Send", net + "totalDownload": "Total received", net + "totalUpload": "Total sent", signal: "Signal strength"},
+                      {net + "network": "Network", net + "ipv4address": "IPv4 address", net + "ipv4gateway": "Gateway", net + "ipv4dns": "DNS server", net + "ipv4subnet": "Subnet mask"},
+                      {down: BROWN, up: SAND, signal: TEAL}, names(kind))
+        if wireless:
+            p.row(p.graph("Receive", {down: "Receive"}, [BROWN], legend=False), p.graph("Send", {up: "Send"}, [SAND], legend=False))
+            p.row(p.graph("Signal strength", {signal: "Signal"}, [TEAL], legend=False, **PERCENT), info)
+        else:
+            p.row(p.graph("Transfer rate", {down: "Receive", up: "Send"}, [BROWN, SAND], legend=False), info)
         cols = "appName netInbound netOutbound".split()
         p.row(p.face("applicationstable", sortedColumns=",".join(cols), columnDisplay=display(cols), columnWidths="0.6,0.195,0.195", sortColumn="netInbound", sortDirection=1, showDetails="false", showToolBar="false"), margins=False)
         p.write(pages / f"tm-6-{kind}-{interface}.page")

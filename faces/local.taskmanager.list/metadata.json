@@ -1,0 +1,11 @@
+{
+    "KPackageStructure": "KSysguard/SensorFace",
+    "KPlugin": {
+        "Icon": "view-list-text",
+        "Id": "local.taskmanager.list",
+        "License": "GPL-3.0-or-later",
+        "Name": "List in one column",
+        "Version": "1.0"
+    },
+    "X-KDE-ParentApp": "org.kde.plasmashell"
+}

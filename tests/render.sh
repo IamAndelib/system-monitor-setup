@@ -2,12 +2,14 @@
 # Screenshot pages in a separate virtual session. Never touches the real desktop, its settings or the installed pages.
 # usage: tests/render.sh BUILD_DIR SHOTS_DIR page...    (page = file name, or "start" for what the app opens by default)
 # env:   W H = window size, WAIT = seconds before each shot, QUIT=1 = close the app normally so it saves, KEEP_PAGES=DIR = copy the pages there afterwards
+#        SENSORS=FILE = readings of a made-up PC, from machines.py
 set -u
 build=$(realpath "$1"); shots=$(realpath -m "$2"); shift 2; mkdir -p "$shots"
 here=$(dirname "$(readlink -f "$0")"); box=$(mktemp -d "${TMPDIR:-/tmp}/sysmon-test.XXXXXX"); trap 'rm -rf "$box"' EXIT
 mkdir -p "$box"/{config,data,cache,run,services}; chmod 700 "$box/run"
 cp -r "$build"/. "$box/data/"; cp ~/.config/kdeglobals "$box/config/"
 grep -v SystemdService "$(grep -l ksystemstats1 /usr/share/dbus-1/services/* | head -1)" > "$box/services/ksystemstats.service"
+if [ -n "${SENSORS:-}" ]; then sed -i "s|^Exec=.*|Exec=/usr/bin/python3 $here/fake-sensors.py $(realpath "$SENSORS")|" "$box/services/ksystemstats.service"; fi
 sed "s|@SERVICES@|$box/services|" "$here/bus.conf.in" > "$box/bus.conf"
 printf '[Windows]\nPlacement=Maximizing\n' > "$box/config/kwinrc"
 XDG_CONFIG_HOME=$box/config "$here/../settings.sh" "$box/data/plasma-systemmonitor"

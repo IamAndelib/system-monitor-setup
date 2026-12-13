@@ -28,7 +28,7 @@ Nothing is installed system-wide, and your current setup is backed up to `~/Docu
 | **Overview**, opens first | A card for each part you have: CPU, memory, up to two GPUs, disk, network and battery, plus system information under your PC's name |
 | **Processes** | Two tabs: Processes lists apps, Details lists every process |
 | **CPU** | One graph per thread, arranged by how many there are |
-| **Memory and Disk** | The disk your home folder is on, a graph for each extra disk, and all partitions |
+| **Memory and Disk** | The disk your home folder is on and all partitions. With more than one disk, a separate Disks page has a graph for each |
 | **GPU** | One page per GPU, none if there isn't one |
 | **Wi-Fi** or **Ethernet** | One page per connected adapter |
 
@@ -54,9 +54,10 @@ The tabs need Plasma 6.8. On other versions where they don't fit, Processes and 
 - `build.py`: the pages
 - `hardware.py`: finds out what is in the PC
 - `build_face.py`: makes the tabbed table out of KDE's two tables
+- `faces/`: the list in the system card
 - `settings.sh`: sidebar order and start page
 - `tests/simulate.py`: builds the pages for made-up PCs and checks them
-- `tests/render.sh`: takes screenshots in a separate virtual session
+- `tests/render.sh`: takes screenshots in a separate virtual session, of this PC or of the made-up ones from `tests/machines.py`
 
 ## License
 

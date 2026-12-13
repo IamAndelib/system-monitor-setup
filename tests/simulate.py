@@ -18,7 +18,7 @@ import hardware  # noqa: E402
 REAL = {k: v for k, v in hardware.sensors().items() if not re.match(r"(gpu/gpu|cpu/cpu|network/(?!all)|power/)", k)}
 
 
-def pc(threads=8, gpus=(), nets=(), battery=False, hwmon=True):
+def pc(threads=8, gpus=(), nets=(), battery=False, hwmon=True, disks=()):
     found = {k: v for k, v in REAL.items() if hwmon or not k.startswith("lmsensors/")}
     found |= {f"cpu/cpu{n}/{s}": "x" for n in range(threads) for s in ("usage", "frequency")}
     for n, extra in enumerate(gpus):
@@ -27,23 +27,25 @@ def pc(threads=8, gpus=(), nets=(), battery=False, hwmon=True):
         found |= {f"network/{name}/{s}": "x" for s in ("download", "downloadBits", "uploadBits", "network", "ipv4address", *(["signal"] if kind == "wifi" else []))}
     if battery:
         found |= {f"power/battery_BAT0/{s}": "x" for s in ("chargePercentage", "chargeRate", "health")}
-    return found, list(nets)
+    found |= {f"disk/{d}/{s}": "x" for d in disks for s in ("read", "write")}
+    return found, list(nets), {d: f"Disk {d}" for d in disks}
 
 
 FULL = "usedVram totalVram usedPercent temperature coreFrequency memoryFrequency power fan1 temp2".split()
 CASES = {  # name: (PC, number of pages, cards in the Overview rows)
     "laptop": (pc(16, [["usedVram", "coreFrequency"]], [("wlan0", "wifi")], True, False), 6, [4, 3]),
-    "desktop on cable": (pc(32, [FULL], [("eth0", "ethernet")]), 6, [3, 3]),
+    "desktop on cable": (pc(32, [FULL], [("eth0", "ethernet")], disks=["sdx", "sdy"]), 7, [3, 3]),
     "two GPUs, two adapters": (pc(20, [["usedVram"], FULL], [("wlan0", "wifi"), ("eth0", "ethernet")], True), 8, [4, 4]),
     "virtual machine": (pc(2, hwmon=False), 4, [2, 2]),
 }
 
 
 def check(name, case, out, pages, cards):
-    found, nets = case
+    found, nets, disks = case
     hardware.FOLDER = out / "hardware"
     hardware.FOLDER.mkdir(parents=True)
     hardware.sensors, hardware.networks = lambda: found, lambda _: nets
+    hardware.other_disks = lambda *_: disks
     build.build(out / "build")
     files = sorted((out / "build/plasma-systemmonitor").glob("*.page"))
     assert len(files) == pages, (name, [f.name for f in files])
@@ -73,7 +75,7 @@ if __name__ == "__main__":
     build_face.STOCK = Path("/nonexistent")
     build.build(base / "plain", page.parent)
     apps, procs = build.kept_settings(base / "plain/plasma-systemmonitor")
-    assert (base / "plain/plasma-systemmonitor/tm-2-details.page").exists() and not list((base / "plain/ksysguard/sensorfaces").iterdir())
+    assert (base / "plain/plasma-systemmonitor/tm-2-details.page").exists() and not (base / "plain/ksysguard/sensorfaces" / build_face.ID).exists()
     assert (apps["sortColumn"], procs["sortColumn"]) == ("memory", "pid")
     build_face.STOCK = stock
     build.build(base / "again", base / "plain/plasma-systemmonitor")

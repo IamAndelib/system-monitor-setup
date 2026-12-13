@@ -10,6 +10,7 @@ put() { kwriteconfig6 --file systemmonitorrc --group General --key "$1" "$2"; }
 list() {
     local IFS=, seen=, p
     for p in $*; do
+        [ -n "$p" ] || continue
         case $p in tm-*) [ -f "$pages/$p" ] || continue ;; esac
         case $seen in *,"$p",*) ;; *) seen+=$p, ;; esac
     done

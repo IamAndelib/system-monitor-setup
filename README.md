@@ -4,7 +4,7 @@ Makes KDE System Monitor look and work like the Windows Task Manager, using the 
 
 | Page | What it shows |
 |---|---|
-| Overview (opens first) | CPU, memory, GPU, disk and Wi-Fi graphs, plus temperatures, fans and up time |
+| Overview (opens first) | CPU, memory, GPU, disk and Wi-Fi graphs, plus system information (versions and up time) |
 | Processes | Two tabs: **Processes** lists apps, **Details** lists every process |
 | CPU | One graph per thread, and the total |
 | Memory and Disk | Memory, disk speed and storage |

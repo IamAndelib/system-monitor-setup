@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import pwd
+import socket
 import subprocess
 import sys
 import tomllib
@@ -128,15 +129,15 @@ def build(out, keep=None):
 
     # Overview
     p = Page("Overview", "dashboard-show")
-    p.row(p.graph("CPU", {load: "Utilization"}, [BLUE], {speed: "Speed", cpu + "averageTemperature": "Temperature"}, **PERCENT),
+    p.row(p.graph("CPU", {load: "Utilization"}, [BLUE], {speed: "Speed", cpu + "averageTemperature": "Temperature", board["cpu_fan"]: "Fan"}, **PERCENT),
           p.graph("Memory", {mem + "usedPercent": "In use"}, [PURPLE], {mem + "used": "Used", mem + "free": "Available"}, **PERCENT),
-          p.graph("GPU", {gpu + "usage": "Utilization"}, [BLUE], {gpu + "usedVram": "Memory", gpu + "temperature": "Temperature"}, **PERCENT))
-    pc = {cpu + "averageTemperature": "CPU temp", board["cpu_fan"]: "CPU fan", gpu + "temperature": "GPU temp", gpu + "fan1": "GPU fan",
-          hw["disk"]["temperature"]: "Disk temp", board["case_fans"]: "Case fans", "os/system/uptime": "Up time"}
-    last = [p.graph("Disk", {read: "Read", write: "Write"}, [GREEN, LIME], {part + "free": "Free"})]
+          p.graph("GPU", {gpu + "usage": "Utilization"}, [BLUE], {gpu + "usedVram": "Memory", gpu + "temperature": "Temperature", gpu + "fan1": "Fan"}, **PERCENT))
+    pc = {"os/system/name": "System", "os/system/version": "Version", "os/kernel/version": "Kernel", "os/plasma/plasmaVersion": "Plasma",
+          "os/plasma/kfVersion": "Frameworks", "os/plasma/qtVersion": "Qt", "os/plasma/windowsystem": "Session", "os/system/uptime": "Up time"}
+    last = [p.graph("Disk", {read: "Read", write: "Write"}, [GREEN, LIME], {part + "free": "Free", hw["disk"]["temperature"]: "Temp"})]
     if wifi:
         last.append(p.graph("Wi-Fi", {down: "Receive", up: "Send"}, [BROWN, SAND], {signal: "Signal"}))
-    last.append(p.face("textonly", high=pc, labels=pc, colors={k: GREY for k in pc}, title="This PC"))
+    last.append(p.face("textonly", high=pc, labels=pc, colors={k: GREY for k in pc}, title=socket.gethostname().split(".")[0]))
     p.row(*last)
     p.write(pages / "tm-0-overview.page")
 

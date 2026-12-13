@@ -1,0 +1,81 @@
+#!/usr/bin/python3
+"""Build the pages for made-up PCs and check that they fit. usage: tests/simulate.py [OUTDIR]
+
+Starts from the sensors of the PC it runs on and adds or removes hardware.
+"""
+import json
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import build  # noqa: E402
+import build_face  # noqa: E402
+import hardware  # noqa: E402
+
+REAL = {k: v for k, v in hardware.sensors().items() if not re.match(r"(gpu/gpu|cpu/cpu|network/(?!all)|power/)", k)}
+
+
+def pc(threads=8, gpus=(), nets=(), battery=False, hwmon=True):
+    found = {k: v for k, v in REAL.items() if hwmon or not k.startswith("lmsensors/")}
+    found |= {f"cpu/cpu{n}/{s}": "x" for n in range(threads) for s in ("usage", "frequency")}
+    for n, extra in enumerate(gpus):
+        found |= {f"gpu/gpu{n}": f"Chip [Example {n}]"} | {f"gpu/gpu{n}/{s}": "x" for s in ("usage", *extra)}
+    for name, kind in nets:
+        found |= {f"network/{name}/{s}": "x" for s in ("download", "downloadBits", "uploadBits", "network", "ipv4address", *(["signal"] if kind == "wifi" else []))}
+    if battery:
+        found |= {f"power/battery_BAT0/{s}": "x" for s in ("chargePercentage", "chargeRate", "health")}
+    return found, list(nets)
+
+
+FULL = "usedVram totalVram usedPercent temperature coreFrequency memoryFrequency power fan1 temp2".split()
+CASES = {  # name: (PC, number of pages, cards in the Overview rows)
+    "laptop": (pc(16, [["usedVram", "coreFrequency"]], [("wlan0", "wifi")], True, False), 6, [4, 3]),
+    "desktop on cable": (pc(32, [FULL], [("eth0", "ethernet")]), 6, [3, 3]),
+    "two GPUs, two adapters": (pc(20, [["usedVram"], FULL], [("wlan0", "wifi"), ("eth0", "ethernet")], True), 8, [4, 4]),
+    "virtual machine": (pc(2, hwmon=False), 4, [2, 2]),
+}
+
+
+def check(name, case, out, pages, cards):
+    found, nets = case
+    hardware.FOLDER = out / "hardware"
+    hardware.FOLDER.mkdir(parents=True)
+    hardware.sensors, hardware.networks = lambda: found, lambda _: nets
+    build.build(out / "build")
+    files = sorted((out / "build/plasma-systemmonitor").glob("*.page"))
+    assert len(files) == pages, (name, [f.name for f in files])
+    for file in files:
+        text = file.read_text()
+        for line in re.findall(r"PrioritySensorIds=(.*)", text):
+            missing = [s for s in json.loads(line.replace("\\\\", "\\")) if "(" not in s and s not in found]
+            assert not missing, (name, file.name, missing)
+        assert set(re.findall(r"^face=(.+)$", text, re.M)) == set(re.findall(r"^\[(Face-\d+)\]\[Appearance\]$", text, re.M)), (name, file.name)
+    overview = files[0].read_text()
+    assert [len(re.findall(rf"^\[page\]\[row-{r}\]\[column-\d+\]$", overview, re.M)) for r in (0, 1)] == cards, (name, "Overview cards")
+    hardware.load(found, "x")   # the file written by the first build has to read back
+    print(f"ok: {name}\n")
+    return files
+
+
+if __name__ == "__main__":
+    base = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(tempfile.mkdtemp())
+    for name, (case, pages, cards) in CASES.items():
+        check(name, case, base / name.replace(" ", "-").replace(",", ""), pages, cards)
+    # A Plasma version whose tables cannot be patched: two pages, with the user's settings kept in both directions
+    stock, tabs = build_face.STOCK, base / "tabs"
+    case = CASES["virtual machine"][0]
+    check("with tabs", case, tabs, 4, [2, 2])
+    page = tabs / "build/plasma-systemmonitor/tm-1-processes.page"
+    page.write_text(page.read_text().replace("processSortColumn=name", "processSortColumn=pid").replace("\nsortColumn=usage", "\nsortColumn=memory"))
+    build_face.STOCK = Path("/nonexistent")
+    build.build(base / "plain", page.parent)
+    apps, procs = build.kept_settings(base / "plain/plasma-systemmonitor")
+    assert (base / "plain/plasma-systemmonitor/tm-2-details.page").exists() and not list((base / "plain/ksysguard/sensorfaces").iterdir())
+    assert (apps["sortColumn"], procs["sortColumn"]) == ("memory", "pid")
+    build_face.STOCK = stock
+    build.build(base / "again", base / "plain/plasma-systemmonitor")
+    assert build.kept_settings(base / "again/plasma-systemmonitor") == build.kept_settings(page.parent)
+    print("ok: older Plasma, and back to tabs")

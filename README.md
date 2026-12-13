@@ -1,46 +1,63 @@
 # System Monitor setup
 
-Makes KDE System Monitor look and work like the Windows Task Manager, using the parts System Monitor ships with.
+Makes KDE System Monitor look and work like the Windows Task Manager. It only uses the graphs and tables System Monitor already has, and it fits the pages to the PC you install it on.
 
-| Page | What it shows |
+![Overview page with graphs for CPU, memory, GPU, disk and Wi-Fi, and a card with system information](screenshots/overview.png)
+
+| | |
 |---|---|
-| Overview (opens first) | CPU, memory, GPU, disk and Wi-Fi graphs, plus system information (versions and up time) |
-| Processes | Two tabs: **Processes** lists apps, **Details** lists every process |
-| CPU | One graph per thread, and the total |
-| Memory and Disk | Memory, disk speed and storage |
-| GPU 0 | Use, memory, temperature, clock speeds and power |
-| Wi-Fi | Speed, signal, addresses and the apps using the network |
+| ![Processes page with the Processes and Details tabs](screenshots/processes.png) | ![CPU page with one graph per thread](screenshots/cpu.png) |
+| ![Memory and Disk page](screenshots/memory-and-disk.png) | ![GPU page](screenshots/gpu.png) |
 
-## Install or rebuild
+## Install
+
+You need KDE Plasma 6 and Python 3.11 or newer.
 
 ```bash
+git clone https://github.com/IamAndelib/system-monitor-setup
+cd system-monitor-setup
 ./install.sh
 ```
 
-Run it again after:
+Nothing is installed system-wide, and your current setup is backed up to `~/Documents/Backups/system-monitor/` first. KDE's own pages are hidden, not deleted. `./uninstall.sh` brings them back.
 
-- **a Plasma update**, so the Processes page picks up KDE's changes to its tables
-- **plugging the Wi-Fi adapter into another port**, because its name depends on the port
-- **a reinstall or new hardware**, after updating the names in `hardware.toml`
+## How it fits your PC
 
-It backs up the current setup to `~/Documents/Backups/system-monitor/` first. Columns, sorting and the details panel stay as you left them in the app; `./install.sh --fresh` resets them. Changes made with **Edit Page** are overwritten, so make those in `build.py`.
+| Page | What it adapts to |
+|---|---|
+| **Overview**, opens first | A card for each part you have: CPU, memory, up to two GPUs, disk, network and battery, plus system information under your PC's name |
+| **Processes** | Two tabs: Processes lists apps, Details lists every process |
+| **CPU** | One graph per thread, arranged by how many there are |
+| **Memory and Disk** | The disk your home folder is on, a graph for each extra disk, and all partitions |
+| **GPU** | One page per GPU, none if there isn't one |
+| **Wi-Fi** or **Ethernet** | One page per connected adapter |
 
-`./uninstall.sh` brings KDE's own pages back.
+Readings your PC doesn't have, such as fan speeds on many laptops, are left out.
+
+The first install writes what it found to `hardware/<your motherboard>.toml`. Open it to correct a name or pick another sensor, then run `./install.sh` again. `hardware/b550m-k.toml` is an example.
+
+## Run it again after
+
+- a Plasma update, so the Processes page picks up KDE's changes
+- changing hardware, switching between Wi-Fi and cable, or moving a USB Wi-Fi adapter to another port
+
+Columns, sorting and the details panel stay as you left them in the app. `./install.sh --fresh` resets them. Changes made with **Edit Page** are overwritten, so make those in `build.py`.
+
+## What has been tested
+
+It runs daily on one desktop: Plasma 6.8, AMD CPU and GPU, Wi-Fi. Laptops, cable connections, two GPUs and virtual machines have only been tested with made-up sensor lists, so please [open an issue](https://github.com/IamAndelib/system-monitor-setup/issues) if a page looks wrong on yours.
+
+The tabs need Plasma 6.8. On other versions where they don't fit, Processes and Details become two separate pages.
 
 ## Files
 
-- `hardware.toml`: names and sensors of this PC. The disk, partitions and Wi-Fi adapter are found automatically.
-- `build.py`: the pages.
-- `build_face.py`: the tabbed table, patched from KDE's installed tables. If KDE changes a line it patches, it stops with a message and nothing is installed.
-- `settings.sh`: sidebar order and start page.
-- `tests/render.sh`: takes screenshots in a separate virtual session, without touching the real one:
-
-  ```bash
-  ./build.py /tmp/out && tests/render.sh /tmp/out /tmp/shots start tm-1-processes.page
-  ```
-
-Made for Plasma 6.8. To see a page's sensor ids, run `kstatsviewer --list`.
+- `build.py`: the pages
+- `hardware.py`: finds out what is in the PC
+- `build_face.py`: makes the tabbed table out of KDE's two tables
+- `settings.sh`: sidebar order and start page
+- `tests/simulate.py`: builds the pages for made-up PCs and checks them
+- `tests/render.sh`: takes screenshots in a separate virtual session
 
 ## License
 
-GPL-3.0. The table it builds is based on KDE's, which is LGPL-2.0-or-later.
+GPL-3.0. The tabbed table it builds is based on KDE's, which is LGPL-2.0-or-later. Not affiliated with KDE or Microsoft.

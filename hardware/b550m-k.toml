@@ -1,0 +1,31 @@
+# Names and sensors for one PC, named after its motherboard. Anything left out
+# is detected. List the sensor ids of a PC with: kstatsviewer --list
+
+[cpu]
+name = "AMD Ryzen 5 5600"
+detail = "6 cores, 12 threads"
+fan = "lmsensors/it8689-isa-0a40/fan1"
+case_fans = "lmsensors/it8689-isa-0a40/fan2"
+board_temperature = "lmsensors/it8689-isa-0a40/temp5"
+board_temperature_label = "VRM temperature"
+
+[memory]
+name = "Kingston DDR4-3200"
+detail = "2 × 8 GB"
+
+[disk]
+name = "ADATA LEGEND 710"
+detail = "NVMe SSD"
+temperature = "lmsensors/nvme-pci-0100/temp1"
+
+[wifi]
+name = "Realtek RTL8822BU"
+detail = "Wi-Fi 5, USB"
+
+[gpu0]
+name = "AMD Radeon RX 5500"
+detail = "8 GB GDDR6"
+power = "power1"       # "power" always reads 0 W on this card
+hotspot = "temp2"
+clock_max = 2000       # top of the graphs, in MHz and W
+power_max = 130

@@ -3,7 +3,9 @@
 The "Processes" tab is KDE's Applications Table with its details panel moved to
 the bottom; the "Details" tab is KDE's Process Table. Both are patched from the
 installed versions, so running the installer again after a Plasma update picks
-up KDE's changes. If KDE changed a line that is patched here, the build stops.
+up KDE's changes. If a line that is patched here is not there (Plasma 6.7 and
+older, or a later change), TablesDiffer is raised and build.py uses KDE's own
+tables on two pages instead.
 """
 import json
 import re
@@ -94,6 +96,10 @@ Faces.SensorFace {
 """
 
 
+class TablesDiffer(Exception):
+    """KDE's tables do not have the lines that get patched."""
+
+
 def detail_key(key):
     """Name of a Process Table setting in the shared settings group."""
     return key if key in SHARED else "process" + key[0].upper() + key[1:]
@@ -103,8 +109,7 @@ def patch(path, *pairs):
     text = path.read_text()
     for old, new in pairs:
         if text.count(old) != 1:
-            raise SystemExit(f"{path.name}: expected this once, found it {text.count(old)} times. "
-                             f"KDE probably changed the table, so build_face.py needs an update:\n{old}")
+            raise TablesDiffer(f"{path.name}: expected once, found {text.count(old)} times: {old.strip()}")
         text = text.replace(old, new)
     path.write_text(text)
 
@@ -173,7 +178,7 @@ def panel_at_bottom(path):
     sep = "        Kirigami.Separator { Layout.fillWidth: true }\n\n"
     old = "            // Layout.maximumHeight: root.height * 0.5\n            Layout.verticalStretchFactor: 3\n"
     if s.count(sep) != 3 or s.count(old) != 1:
-        raise SystemExit("ApplicationDetails.qml: KDE changed the details panel, so build_face.py needs an update")
+        raise TablesDiffer("ApplicationDetails.qml: the details panel is different")
     s = s.replace(sep, "")
     a = s.index("    ColumnLayout {\n        spacing: 0\n")
     b = s.index("        LineChartCard {")

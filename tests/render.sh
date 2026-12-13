@@ -13,8 +13,9 @@ printf '[Windows]\nPlacement=Maximizing\n' > "$box/config/kwinrc"
 XDG_CONFIG_HOME=$box/config "$here/../settings.sh" "$box/data/plasma-systemmonitor"
 env -i PATH=/usr/bin LANG=C.UTF-8 HOME="$box" USER="$USER" XDG_CONFIG_HOME="$box/config" XDG_DATA_HOME="$box/data" XDG_CACHE_HOME="$box/cache" XDG_RUNTIME_DIR="$box/run" \
  XDG_DATA_DIRS=/usr/share XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 QT_NO_XDG_DESKTOP_PORTAL=1 KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 QT_FORCE_STDERR_LOGGING=1 \
- box="$box" shots="$shots" W="${W:-1236}" H="${H:-742}" WAIT="${WAIT:-25}" QUIT="${QUIT:-}" dbus-run-session --config-file="$box/bus.conf" -- bash -c '
+ here="$here" plasma="$(plasmashell --version 2>/dev/null | cut -d" " -f2)" box="$box" shots="$shots" W="${W:-1236}" H="${H:-742}" WAIT="${WAIT:-25}" QUIT="${QUIT:-}" dbus-run-session --config-file="$box/bus.conf" -- bash -c '
   kwin_wayland --virtual --no-lockscreen --width $W --height $H --socket sysmon-test >$box/kwin.log 2>&1 & compositor=$!
+  /usr/bin/python3 "$here/plasmashell-version.py" "$plasma" & stub=$!
   sleep 4; export WAYLAND_DISPLAY=sysmon-test QT_QPA_PLATFORM=wayland LIBGL_ALWAYS_SOFTWARE=1
   for page in "$@"; do
     if [ "$page" = start ]; then plasma-systemmonitor >>$box/app.log 2>&1 & else plasma-systemmonitor --page-id "$page" >>$box/app.log 2>&1 & fi; app=$!
@@ -25,6 +26,6 @@ env -i PATH=/usr/bin LANG=C.UTF-8 HOME="$box" USER="$USER" XDG_CONFIG_HOME="$box
       $kwin loadScript s $box/close.js >/dev/null; $kwin start; sleep 3; kill -0 $app 2>/dev/null && echo "TEST: window did not close" >>$box/app.log
     fi
     kill $app 2>/dev/null; wait $app 2>/dev/null
-  done; kill $compositor; wait $compositor 2>/dev/null' _ "$@" 2>"$box/bus.log"
+  done; kill $compositor $stub; wait $compositor 2>/dev/null' _ "$@" 2>"$box/bus.log"
 [ -n "${KEEP_PAGES:-}" ] && mkdir -p "$KEEP_PAGES" && cp "$box"/data/plasma-systemmonitor/*.page "$KEEP_PAGES/"
 echo "-- messages from the app"; sort "$box/app.log" | uniq -c

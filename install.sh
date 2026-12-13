@@ -6,6 +6,10 @@ here=$(dirname "$(readlink -f "$0")")
 data=${XDG_DATA_HOME:-$HOME/.local/share}; config=${XDG_CONFIG_HOME:-$HOME/.config}
 pages=$data/plasma-systemmonitor; faces=$data/ksysguard/sensorfaces
 backup=$HOME/Documents/Backups/system-monitor/$(date +%Y%m%d-%H%M%S)
+for tool in plasma-systemmonitor kstatsviewer kreadconfig6 kwriteconfig6 lsblk findmnt; do
+    command -v "$tool" >/dev/null || { echo "This needs $tool, which is not installed."; exit 1; }
+done
+/usr/bin/python3 -c 'import tomllib' 2>/dev/null || { echo "This needs Python 3.11 or newer."; exit 1; }
 running() { pgrep -u "$UID" -x plasma-systemmo >/dev/null; }
 
 # The app writes its pages when it closes, which would undo the install
@@ -25,6 +29,6 @@ if [ -f "$config/systemmonitorrc" ]; then cp "$config/systemmonitorrc" "$backup/
 
 rm -rf "$pages"/tm-*.page "$faces/local.taskmanager.processes" "$faces/local.applicationstable.bottomdetails"
 cp "$new"/plasma-systemmonitor/tm-*.page "$pages/"
-cp -r "$new"/ksysguard/sensorfaces/local.taskmanager.processes "$faces/"
+cp -r "$new"/ksysguard/sensorfaces/. "$faces/"
 "$here/settings.sh" "$pages"
 echo "Installed. The previous setup is in $backup"

@@ -2,7 +2,7 @@
 
 Makes KDE System Monitor look and work like the Windows Task Manager. It only uses the graphs and tables System Monitor already has, and it fits the pages to the PC you install it on.
 
-![Overview page with graphs for CPU, memory, GPU, disk and Wi-Fi, and a card with system information](screenshots/overview.png)
+![Overview page with graphs for CPU, memory, GPU, disk and network, and a card with system information](screenshots/overview.png)
 
 | | |
 |---|---|
@@ -30,14 +30,14 @@ Nothing is installed system-wide, and your current setup is backed up to `~/Docu
 | **CPU** | One graph per thread, arranged by how many there are |
 | **Memory and Disk** | The disk your home folder is on and all partitions. With more than one disk, a separate Disks page has a graph for each |
 | **GPU** | One page per GPU, none if there isn't one |
-| **Wi-Fi** or **Ethernet** | One page per connected adapter |
+| **Network** | Whatever is connected, Wi-Fi or cable. Switching between them or renaming an adapter needs no new install |
 | **Battery** | Charge, power and health, only on laptops. Batteries of mice and headsets are ignored |
 
 The same Overview on three other PCs. The hardware and readings are made up, from `tests/machines.py`.
 
 | Laptop | Gaming laptop, two GPUs | Workstation on cable |
 |---|---|---|
-| ![Overview on a laptop, with a battery card](screenshots/overview-laptop.png) | ![Overview on a gaming laptop, with two GPU cards and a battery card](screenshots/overview-gaming-laptop.png) | ![Overview on a workstation, with an Ethernet card](screenshots/overview-workstation.png) |
+| ![Overview on a laptop, with a battery card](screenshots/overview-laptop.png) | ![Overview on a gaming laptop, with two GPU cards and a battery card](screenshots/overview-gaming-laptop.png) | ![Overview on a workstation with a wired connection](screenshots/overview-workstation.png) |
 
 Readings your PC doesn't have, such as fan speeds on many laptops, are left out.
 
@@ -46,7 +46,7 @@ The first install writes what it found to `hardware/<your motherboard>.toml`. Op
 ## Run it again after
 
 - a Plasma update, so the Processes page picks up KDE's changes
-- changing hardware, switching between Wi-Fi and cable, or moving a USB Wi-Fi adapter to another port
+- changing hardware, other than network adapters
 
 Columns, sorting and the details panel stay as you left them in the app. `./install.sh --fresh` resets them. Changes made with **Edit Page** are overwritten, so make those in `build.py`.
 

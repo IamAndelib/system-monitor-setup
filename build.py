@@ -40,7 +40,8 @@ class Page:
         self.head = f"[page]\nTitle={title}\nicon={icon}\nloadType={load}\nmargin={margin}\nversion=1\n"
 
     def face(self, kind, high=(), low=(), colors=None, labels=None, title="", **options):
-        here = lambda ids: [i for i in ids if i in self.sensors or "(" in i]    # "(" = a pattern, matched by the app
+        # "(" = a pattern, matched by the app. An id that a pattern also finds is only there for its label
+        here = lambda ids: [i for i in ids if "(" in i or i in self.sensors and not any("(" in p and re.fullmatch(p, i) for p in ids)]
         if high and not here(high):
             return None
         high, low = here(high), here(low)
@@ -116,7 +117,7 @@ def build(out, keep=None):
     Page.sensors = found = hardware.sensors()
     disk, root, boot = hardware.storage()
     hw = hardware.load(found, disk)
-    adapters, gpus, batteries = hardware.networks(found), [g for g in hardware.gpus(found) if g in hw], hardware.batteries(found)
+    gpus, batteries = [g for g in hardware.gpus(found) if g in hw], hardware.batteries(found)
     pages, faces = out / "plasma-systemmonitor", out / "ksysguard/sensorfaces"
     pages.mkdir(parents=True, exist_ok=True)
     shutil.copytree(Path(__file__).parent / "faces", faces, dirs_exist_ok=True)
@@ -127,7 +128,12 @@ def build(out, keep=None):
     fan, case_fans = hw["cpu"]["fan"], hw["cpu"]["case_fans"]
     names = lambda section: (hw[section]["name"], hw[section]["detail"])
     gpu_title = lambda gpu: gpu.replace("gpu", "GPU ")
-    network_titles = {"wifi": "Wi-Fi", "ethernet": "Ethernet"}
+    # No adapter names: they change, when a USB one wakes from sleep for example, and KDE's sensor service can keep the old one.
+    # The patterns include a total, which is always there: the app shows a warning for a pattern that finds nothing
+    net = "network/all/"
+    down, up, received, sent = net + "downloadBits", net + "uploadBits", net + "totalDownload", net + "totalUpload"
+    signal = "network/(all/totalDownload|(?!all).*/signal)"
+    connection = "network/(all/total(Down|Up)load|(?!all).*/(network|signal|ipv4address|ipv4gateway|ipv4dns|ipv4subnet))"
 
     # Overview: every part of this PC gets a card, spread over two rows
     p = Page("Overview", "dashboard-show")
@@ -138,9 +144,7 @@ def build(out, keep=None):
         cards.append(p.graph(gpu_title(gpu) if len(gpus) > 1 else "GPU", {g + "usage": "Utilization"}, [BLUE],
                              {g + "usedVram": "Memory", g + "temperature": "Temperature", g + "fan1": "Fan"}, **PERCENT))
     cards.append(p.graph("Disk", {read: "Read", write: "Write"}, [GREEN, LIME], {part + "free": "Free", hw["disk"]["temperature"]: "Temp"}))
-    for interface, kind in adapters[:1]:
-        net = f"network/{interface}/"
-        cards.append(p.graph(network_titles[kind], {net + "downloadBits": "Receive", net + "uploadBits": "Send"}, [BROWN, SAND], {net + "signal": "Signal"}))
+    cards.append(p.graph("Network", {down: "Receive", up: "Send"}, [BROWN, SAND], {signal: "", received: "Received"}))
     for battery in list(batteries.values())[:1]:
         cards.append(p.graph("Battery", {battery + "/chargePercentage": "Charge"}, [TEAL], {battery + "/charge": "Energy left", battery + "/chargeRate": "Power"}, **PERCENT))
     pc = {"os/system/name": "System", "os/system/version": "Version", "os/kernel/version": "Kernel", "os/plasma/plasmaVersion": "Plasma",
@@ -229,22 +233,14 @@ def build(out, keep=None):
               p.graph("Power", {power: "Power draw"}, [AMBER], **power_scale))
         p.write(pages / f"tm-5-{gpu}.page")
 
-    # One page per network adapter
-    for interface, kind in adapters:
-        wireless, net = kind == "wifi", f"network/{interface}/"
-        down, up, signal = net + "downloadBits", net + "uploadBits", net + "signal"
-        p = Page(network_titles[kind], "network-wireless-symbolic" if wireless else "network-wired-symbolic")
-        info = p.info({down: "Receive", up: "Send", net + "totalDownload": "Total received", net + "totalUpload": "Total sent", signal: "Signal strength"},
-                      {net + "network": "Network", net + "ipv4address": "IPv4 address", net + "ipv4gateway": "Gateway", net + "ipv4dns": "DNS server", net + "ipv4subnet": "Subnet mask"},
-                      {down: BROWN, up: SAND, signal: TEAL}, names(kind))
-        if wireless:
-            p.row(p.graph("Receive", {down: "Receive"}, [BROWN], legend=False), p.graph("Send", {up: "Send"}, [SAND], legend=False))
-            p.row(p.graph("Signal strength", {signal: "Signal"}, [TEAL], legend=False, **PERCENT), info)
-        else:
-            p.row(p.graph("Transfer rate", {down: "Receive", up: "Send"}, [BROWN, SAND], legend=False), info)
-        cols = "appName netInbound netOutbound".split()
-        p.row(p.face("applicationstable", sortedColumns=",".join(cols), columnDisplay=display(cols), columnWidths="0.6,0.195,0.195", sortColumn="netInbound", sortDirection=1, showDetails="false", showToolBar="false"), margins=False)
-        p.write(pages / f"tm-6-{kind}-{interface}.page")
+    # Network: the traffic of all adapters together, and the details of each connection
+    p = Page("Network", "network-wired-symbolic")
+    details = {connection: "", received: "Total received", sent: "Total sent"}
+    p.row(p.graph("Transfer rate", {down: "Receive", up: "Send"}, [BROWN, SAND]),
+          p.face("textonly", high=details, labels=details, title="Connection", colors={received: GREY, sent: GREY}))
+    cols = "appName netInbound netOutbound".split()
+    p.row(p.face("applicationstable", sortedColumns=",".join(cols), columnDisplay=display(cols), columnWidths="0.6,0.195,0.195", sortColumn="netInbound", sortDirection=1, showDetails="false", showToolBar="false"), margins=False)
+    p.write(pages / "tm-6-network.page")
 
     # Batteries, usually one
     p = Page("Battery", "battery-full-symbolic")
@@ -258,7 +254,7 @@ def build(out, keep=None):
     if batteries:
         p.write(pages / "tm-7-battery.page")
 
-    parts = [f"{len(threads)} CPU threads", f"disk {', '.join([disk, *others])}", *map(gpu_title, gpus), *(f"{network_titles[k]} {i}" for i, k in adapters), *(f"battery {b}" for b in batteries)]
+    parts = [f"{len(threads)} CPU threads", f"disk {', '.join([disk, *others])}", *map(gpu_title, gpus), *(f"battery {b}" for b in batteries)]
     print(f"Built {len(list(pages.glob('*.page')))} pages for this PC: {'; '.join(parts)}")
 
 
@@ -268,6 +264,3 @@ if __name__ == "__main__":
     args.add_argument("--keep", type=Path)
     args = args.parse_args()
     build(args.outdir, args.keep)
-    if old := hardware.renamed(Page.sensors):
-        print(f"\nNetwork adapter left out: KDE's sensor service still lists it under an old name ({', '.join(old)}).\n"
-              "To fix it: systemctl --user restart plasma-ksystemstats, then run ./install.sh again.\n")

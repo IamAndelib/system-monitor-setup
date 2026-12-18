@@ -40,12 +40,16 @@ def check_batteries(folder):
     print("ok: batteries of mice and headsets left out\n")
 
 
-def check_renamed(folder):
-    (folder / "wlp1s0").mkdir(parents=True)
-    sensors = lambda *names: {f"network/{n}/download": "x" for n in ("all", *names)}
-    assert hardware.renamed(sensors("wlan0"), folder) == ["wlan0"]
-    assert hardware.renamed(sensors("wlp1s0"), folder) == hardware.renamed(sensors(), folder) == []
-    print("ok: network adapter under an old name noticed\n")
+def check_network(pages):
+    """Adapters get renamed, after sleep for one, so no page may depend on the name of one."""
+    text = "".join(f.read_text() for f in pages)
+    assert not (named := set(re.findall(r"network/([\w-]+)/", text)) - {"all"}), named
+    patterns = set(re.findall(r'"(network/[^"]*\([^"]+)"', text))
+    for sensor in ("wlan0/signal", "wlp9s0f3u4/signal", "enp4s0/ipv4address"):
+        assert any(re.fullmatch(p, f"network/{sensor}") for p in patterns), (sensor, patterns)
+    # The app puts a warning on the page for a pattern without a match, so each needs one on cable and offline too
+    offline = [f"network/all/{s}" for s in ("download", "upload", "downloadBits", "uploadBits", "totalDownload", "totalUpload")]
+    assert all(any(re.fullmatch(p, s) for s in offline) for p in patterns), patterns
 
 
 def pc(threads=8, gpus=(), nets=(), battery=False, hwmon=True, disks=()):
@@ -59,23 +63,23 @@ def pc(threads=8, gpus=(), nets=(), battery=False, hwmon=True, disks=()):
         found |= {f"power/battery_BAT0/{s}": "x" for s in ("chargePercentage", "chargeRate", "charge", "capacity", "design", "health")}
         found |= {"power/mouse_dev_1/chargePercentage": "x"}
     found |= {f"disk/{d}/{s}": "x" for d in disks for s in ("read", "write")}
-    return found, list(nets), {d: f"Disk {d}" for d in disks}
+    return found, {d: f"Disk {d}" for d in disks}
 
 
 FULL = "usedVram totalVram usedPercent temperature coreFrequency memoryFrequency power fan1 temp2".split()
 CASES = {  # name: (PC, number of pages, cards in the Overview rows)
     "laptop": (pc(16, [["usedVram", "coreFrequency"]], [("wlan0", "wifi")], True, False), 7, [4, 3]),
     "desktop on cable": (pc(32, [FULL], [("eth0", "ethernet")], disks=["sdx", "sdy"]), 7, [3, 3]),
-    "two GPUs, two adapters": (pc(20, [["usedVram"], FULL], [("wlan0", "wifi"), ("eth0", "ethernet")], True), 9, [4, 4]),
-    "virtual machine": (pc(2, hwmon=False), 4, [2, 2]),
+    "two GPUs, two adapters": (pc(20, [["usedVram"], FULL], [("wlan0", "wifi"), ("eth0", "ethernet")], True), 8, [4, 4]),
+    "virtual machine": (pc(2, hwmon=False), 5, [3, 2]),
 }
 
 
 def check(name, case, out, pages, cards):
-    found, nets, disks = case
+    found, disks = case
     hardware.FOLDER = out / "hardware"
     hardware.FOLDER.mkdir(parents=True)
-    hardware.sensors, hardware.networks = lambda: found, lambda _: nets
+    hardware.sensors = lambda: found
     hardware.other_disks = lambda *_: disks
     build.build(out / "build")
     files = sorted((out / "build/plasma-systemmonitor").glob("*.page"))
@@ -88,6 +92,7 @@ def check(name, case, out, pages, cards):
         assert set(re.findall(r"^face=(.+)$", text, re.M)) == set(re.findall(r"^\[(Face-\d+)\]\[Appearance\]$", text, re.M)), (name, file.name)
     overview = files[0].read_text()
     assert [len(re.findall(rf"^\[page\]\[row-{r}\]\[column-\d+\]$", overview, re.M)) for r in (0, 1)] == cards, (name, "Overview cards")
+    check_network(files)
     hardware.load(found, "x")   # the file written by the first build has to read back
     print(f"ok: {name}\n")
     return files
@@ -96,7 +101,6 @@ def check(name, case, out, pages, cards):
 if __name__ == "__main__":
     base = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(tempfile.mkdtemp())
     check_batteries(base / "supplies")
-    check_renamed(base / "net")
     real = hardware.batteries
     hardware.batteries = lambda found: real(found, laptop)
     laptop = supplies(base / "laptop-supplies", BAT0=dict(type="Battery"), hid=dict(type="Battery", scope="Device"))
@@ -105,7 +109,7 @@ if __name__ == "__main__":
     # A Plasma version whose tables cannot be patched: two pages, with the user's settings kept in both directions
     stock, tabs = build_face.STOCK, base / "tabs"
     case = CASES["virtual machine"][0]
-    check("with tabs", case, tabs, 4, [2, 2])
+    check("with tabs", case, tabs, 5, [3, 2])
     page = tabs / "build/plasma-systemmonitor/tm-1-processes.page"
     page.write_text(page.read_text().replace("processSortColumn=name", "processSortColumn=pid").replace("\nsortColumn=usage", "\nsortColumn=memory"))
     build_face.STOCK = Path("/nonexistent")

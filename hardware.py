@@ -1,4 +1,4 @@
-"""Find out what is in this PC: sensors, disk, network adapter and names.
+"""Find out what is in this PC: sensors, disks, GPUs, batteries and names.
 
 Names and sensors can be corrected in hardware/<motherboard>.toml. The first
 build writes that file with whatever was detected.
@@ -49,25 +49,6 @@ def other_disks(found, disk):
     return {n: run("lsblk", "-dno", "MODEL", f"/dev/{n}").strip() or n for n in names}
 
 
-def networks(found):
-    """[(interface, "wifi" or "ethernet")], the adapter in use first and Wi-Fi before cable."""
-    cards = [c for c in Path("/sys/class/net").iterdir() if (c / "device").exists() and f"network/{c.name}/download" in found]
-    cards.sort(key=lambda c: (read(c / "operstate") != "up", not (c / "wireless").exists(), c.name))
-    return [(c.name, "wifi" if (c / "wireless").exists() else "ethernet") for c in cards]
-
-
-def renamed(found, interfaces=Path("/sys/class/net")):
-    """Adapters the sensor service lists under a name that no longer exists: it keeps the name one had when plugged in."""
-    names = sorted(s.split("/")[1] for s in found if re.fullmatch(r"network/(?!all/)[^/]+/download", s))
-    return [n for n in names if not (interfaces / n).exists()]
-
-
-def adapter_name(interface):
-    info = dict(line.split("=", 1) for line in run("udevadm", "info", "-q", "property", f"/sys/class/net/{interface}").splitlines() if "=" in line)
-    model = re.sub(r" PCI Express.*| Controller.*| Adapter.*| *[\[(].*", "", info.get("ID_MODEL_FROM_DATABASE", ""))
-    return " ".join([*info.get("ID_VENDOR_FROM_DATABASE", "").split()[:1], model]).strip() or interface
-
-
 def gpus(found):
     """GPU ids, the one with the most sensors first: that is usually the graphics card."""
     ids = sorted(s.split("/")[1] for s in found if re.fullmatch(r"gpu/gpu\d+/usage", s))
@@ -107,8 +88,6 @@ def detect(found, disk):
                  "detail": "NVMe SSD" if nvme else "Hard disk" if read(f"/sys/block/{disk}/queue/rotational") == "1" else "SSD",
                  "temperature": first(r"lmsensors/nvme-.*/temp1") if nvme else ""},
     }
-    for interface, kind in networks(found):
-        hw.setdefault(kind, {"name": adapter_name(interface), "detail": "Wi-Fi" if kind == "wifi" else "Ethernet"})
     for battery in batteries(found):
         hw[battery] = battery_name(battery)
     for gpu in gpus(found):

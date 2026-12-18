@@ -18,10 +18,6 @@ name = "ADATA LEGEND 710"
 detail = "NVMe SSD"
 temperature = "lmsensors/nvme-pci-0100/temp1"
 
-[wifi]
-name = "Realtek RTL8822BU"
-detail = "Wi-Fi 5, USB"
-
 [gpu0]
 name = "AMD Radeon RX 5500"
 detail = "8 GB GDDR6"

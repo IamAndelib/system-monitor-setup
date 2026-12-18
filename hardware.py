@@ -56,6 +56,12 @@ def networks(found):
     return [(c.name, "wifi" if (c / "wireless").exists() else "ethernet") for c in cards]
 
 
+def renamed(found, interfaces=Path("/sys/class/net")):
+    """Adapters the sensor service lists under a name that no longer exists: it keeps the name one had when plugged in."""
+    names = sorted(s.split("/")[1] for s in found if re.fullmatch(r"network/(?!all/)[^/]+/download", s))
+    return [n for n in names if not (interfaces / n).exists()]
+
+
 def adapter_name(interface):
     info = dict(line.split("=", 1) for line in run("udevadm", "info", "-q", "property", f"/sys/class/net/{interface}").splitlines() if "=" in line)
     model = re.sub(r" PCI Express.*| Controller.*| Adapter.*| *[\[(].*", "", info.get("ID_MODEL_FROM_DATABASE", ""))

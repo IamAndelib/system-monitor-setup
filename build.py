@@ -268,3 +268,6 @@ if __name__ == "__main__":
     args.add_argument("--keep", type=Path)
     args = args.parse_args()
     build(args.outdir, args.keep)
+    if old := hardware.renamed(Page.sensors):
+        print(f"\nNetwork adapter left out: KDE's sensor service still lists it under an old name ({', '.join(old)}).\n"
+              "To fix it: systemctl --user restart plasma-ksystemstats, then run ./install.sh again.\n")

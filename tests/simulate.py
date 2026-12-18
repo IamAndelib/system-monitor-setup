@@ -40,6 +40,14 @@ def check_batteries(folder):
     print("ok: batteries of mice and headsets left out\n")
 
 
+def check_renamed(folder):
+    (folder / "wlp1s0").mkdir(parents=True)
+    sensors = lambda *names: {f"network/{n}/download": "x" for n in ("all", *names)}
+    assert hardware.renamed(sensors("wlan0"), folder) == ["wlan0"]
+    assert hardware.renamed(sensors("wlp1s0"), folder) == hardware.renamed(sensors(), folder) == []
+    print("ok: network adapter under an old name noticed\n")
+
+
 def pc(threads=8, gpus=(), nets=(), battery=False, hwmon=True, disks=()):
     found = {k: v for k, v in REAL.items() if hwmon or not k.startswith("lmsensors/")}
     found |= {f"cpu/cpu{n}/{s}": "x" for n in range(threads) for s in ("usage", "frequency")}
@@ -88,6 +96,7 @@ def check(name, case, out, pages, cards):
 if __name__ == "__main__":
     base = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(tempfile.mkdtemp())
     check_batteries(base / "supplies")
+    check_renamed(base / "net")
     real = hardware.batteries
     hardware.batteries = lambda found: real(found, laptop)
     laptop = supplies(base / "laptop-supplies", BAT0=dict(type="Battery"), hid=dict(type="Battery", scope="Device"))
